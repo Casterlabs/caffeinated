@@ -8,6 +8,7 @@ import org.jetbrains.annotations.Nullable;
 
 import co.casterlabs.caffeinated.app.config.AppConfig;
 import co.casterlabs.caffeinated.app.koi.KoiImpl;
+import co.casterlabs.caffeinated.app.locale.AppLocale;
 import co.casterlabs.caffeinated.pluginsdk.Caffeinated;
 import co.casterlabs.caffeinated.pluginsdk.CaffeinatedPlugin;
 import co.casterlabs.caffeinated.pluginsdk.PluginResource;
@@ -170,6 +171,25 @@ class _KofiServicePlugin extends CaffeinatedPlugin implements KinokoV1Listener {
 
         @Override
         public void onNewInstance(@NonNull WidgetInstance instance) {
+            // The UI doesn't render anything until we've told it that it's ready,
+            // same handshake as the docks.
+            instance.on("init", () -> {
+                try {
+                    instance.emit(
+                        "locale",
+                        new JsonObject()
+                            .put("current", AppLocale.currentJson)
+                            .put("fallback", AppLocale.fallbackJson)
+                    );
+                } catch (IOException ignored) {}
+                try {
+                    instance.emit(
+                        "ready",
+                        new JsonObject()
+                    );
+                } catch (IOException ignored) {}
+            });
+
             instance.on("copyUrl", () -> {
                 Caffeinated.getInstance().copyText(
                     "https://api.casterlabs.co/v1/kinoko?channel=" + WebUtil.encodeURIComponent(getChannel()),
