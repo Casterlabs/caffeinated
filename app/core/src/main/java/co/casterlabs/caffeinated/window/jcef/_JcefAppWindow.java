@@ -289,7 +289,10 @@ public class _JcefAppWindow extends AppWindow {
     @Override
     public synchronized void back() {
         if (this.browser != null) {
-            this.browser.goBack();
+            // CefBrowser#goBack() is silently ignored for the UI's client-side
+            // (pushState) navigations, which left the signin screen spinning
+            // forever after a successful login. This is what the UI itself does.
+            this.browser.executeJavaScript("history.back();", "inline", 0);
         }
     }
 
