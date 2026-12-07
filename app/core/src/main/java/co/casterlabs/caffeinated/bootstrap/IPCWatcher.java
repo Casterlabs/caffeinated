@@ -2,6 +2,7 @@ package co.casterlabs.caffeinated.bootstrap;
 
 import java.io.File;
 import java.nio.file.FileSystems;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
@@ -23,6 +24,7 @@ abstract class IPCWatcher extends Thread {
     public void run() {
         try (WatchService watcher = FileSystems.getDefault().newWatchService()) {
             Path path = this.file.getCanonicalFile().getParentFile().toPath();
+            Files.createDirectories(path); // Doesn't exist on a fresh install.
             path.register(watcher, StandardWatchEventKinds.ENTRY_CREATE);
 
             while (true) {
