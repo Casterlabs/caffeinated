@@ -347,10 +347,12 @@ public class Bootstrap implements Runnable {
         AppUI.navigate("/blank");
 
         // Local Server
-        try {
-            localServer.close();
-        } catch (IOException e) {
-            e.printStackTrace();
+        if (localServer != null) { // Null if we're bailing out of a failed startup.
+            try {
+                localServer.close();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
         }
 
         // App
