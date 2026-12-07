@@ -44,6 +44,14 @@ class _CefUtil {
                 // fail to parent the browser to our (X11) frame, leaving it blank.
                 builder.addJcefArgs("--ozone-platform=x11");
 
+                // Chromium would otherwise fetch its cookie encryption key from the
+                // desktop keyring on every start. That's the same "Chromium Safe
+                // Storage" entry the user's actual browser uses, and it means a
+                // KWallet/GNOME Keyring unlock or setup prompt on systems where the
+                // keyring isn't already open. We don't keep anything in there worth
+                // the trouble.
+                builder.addJcefArgs("--password-store=basic");
+
                 // JCEF tells its helper processes about our custom scheme through a temp
                 // file, but it builds that path as <temp dir> + "jcef-p<pid>_scheme.tmp"
                 // without a separator. On Linux the temp dir is $TMPDIR (or "/tmp") which
