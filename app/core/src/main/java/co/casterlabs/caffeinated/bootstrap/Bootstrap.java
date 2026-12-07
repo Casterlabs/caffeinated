@@ -5,7 +5,10 @@ import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import co.casterlabs.caffeinated.app.App;
@@ -377,6 +380,28 @@ public class Bootstrap implements Runnable {
 
     @SneakyThrows
     private static void relaunch() {
+        if (restartCommandLine == null && !restartWithConsole) {
+            // When there's no updater to hand off to (e.g. on Linux) we need to start
+            // ourselves again. The bundled launcher doesn't set sun.java.command, so
+            // the fallback below NPEs and leaves us running without a window. Where
+            // the OS can tell us how we were started (not on Windows), just reuse it.
+            ProcessHandle.Info self = ProcessHandle.current().info();
+
+            if (self.command().isPresent() && self.arguments().isPresent()) {
+                List<String> selfCommand = new ArrayList<>();
+                selfCommand.add(self.command().get());
+                selfCommand.addAll(Arrays.asList(self.arguments().get()));
+
+                new ProcessBuilder(selfCommand)
+                    .inheritIO()
+                    .start();
+
+                FastLogger.logStatic("Relaunching with command: %s", selfCommand);
+                System.exit(0);
+                return;
+            }
+        }
+
         String command;
 
         if (restartCommandLine != null) {
