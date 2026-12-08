@@ -259,6 +259,16 @@ public class _JcefAppWindow extends AppWindow {
         }
 
         this.frame.setVisible(false);
+
+        if (Platform.osDistribution == OSDistribution.LINUX) {
+            // Destroying the browser and creating a new one in the same frame makes
+            // CEF's GPU process segfault every now and then (in ANGLE, whilst it
+            // creates the surface for the new window), which eventually takes the
+            // whole app down with it. So we keep it around.
+            if (this.traySupported) TrayHandler.updateShowCheckbox(false);
+            return;
+        }
+
         this.frame.removeAll();
 
         this.browser.close(true);
