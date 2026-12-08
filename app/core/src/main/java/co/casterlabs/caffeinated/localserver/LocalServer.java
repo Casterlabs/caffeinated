@@ -2,6 +2,7 @@ package co.casterlabs.caffeinated.localserver;
 
 import java.io.Closeable;
 import java.io.IOException;
+import java.net.BindException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -29,6 +30,7 @@ public class LocalServer implements Closeable {
     public static final String ALLOWED_METHODS;
 
     private static final long PING_INTERVAL = TimeUnit.SECONDS.toMillis(15);
+    private HttpServerBuilder builder;
     private HttpServer server;
 
     public static final ModifiableArray<Websocket> websockets = new ModifiableArray<>((c) -> new Websocket[c]);
@@ -50,20 +52,28 @@ public class LocalServer implements Closeable {
         framework.register(new RoutePluginApi());
         framework.register(new RouteWidgetApi());
 
-        this.server = new HttpServerBuilder()
+        this.builder = new HttpServerBuilder()
             .withPort(port)
             .withBehindProxy(false)
             .withKeepAliveSeconds(-1)
             .withMinSoTimeoutSeconds(120)
             .withServerHeader("Casterlabs-Caffeinated/1")
             .with(new HttpProtocol(), framework.httpHandler)
-            .with(new WebsocketProtocol(), framework.websocketHandler)
-            .build();
+            .with(new WebsocketProtocol(), framework.websocketHandler);
 
-        this.server.logger()
-            .setCurrentLevel(LogLevel.SEVERE);
+        this.server = build(this.builder);
 
         AsyncTask.create(this::pingHandler);
+    }
+
+    @SneakyThrows
+    private static HttpServer build(HttpServerBuilder builder) {
+        HttpServer server = builder.build();
+
+        server.logger()
+            .setCurrentLevel(LogLevel.SEVERE);
+
+        return server;
     }
 
     private void pingHandler() {
@@ -90,7 +100,22 @@ public class LocalServer implements Closeable {
     /* ---------------- */
 
     public void start() throws IOException {
-        this.server.start();
+        try {
+            this.server.start();
+        } catch (IOException e) {
+            if (e.getCause() instanceof BindException) {
+                throw e; // The port is taken, another address won't change that.
+            }
+
+            // By default we bind to the IPv6 wildcard, which covers IPv4 too. That
+            // fails ("Protocol family unavailable") when the JVM has no IPv6 to work
+            // with, e.g. on Linux booted with ipv6.disable=1, and leaves us without
+            // widgets or docks. So give plain IPv4 a go before giving up.
+            FastLogger.logStatic(LogLevel.WARNING, "Unable to start on the default address, retrying on IPv4 only.\n%s", e);
+
+            this.server = build(this.builder.withHostname("0.0.0.0"));
+            this.server.start();
+        }
         FastLogger.logStatic("Started!");
     }
 

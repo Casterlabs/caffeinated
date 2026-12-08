@@ -77,7 +77,8 @@ if [[ $@ == *"dist-linux"* ]]; then
         --id $APP_ID --name $APP_NAME --icon icon.png \
         --java 11 $VM_OPTIONS --main $MAIN_CLASS \
         --dependency "app/core/target/Caffeinated.jar" \
-        --dependency "https://jitpack.io|com.github.saucer.saucer4j:webkitgtk:$SAUCER4J_VERSION:.jar"
+        --dependency "https://repo1.maven.org/maven2|me.friwi:jcef-natives-linux-arm64:$JCEF_NATIVES_VERSION:.jar"
+        #--dependency "https://jitpack.io|com.github.saucer.saucer4j:webkitgtk:$SAUCER4J_VERSION:.jar"
 
 #    java -jar bundler.jar bundle \
 #        --arch arm --os gnulinux \
@@ -91,7 +92,8 @@ if [[ $@ == *"dist-linux"* ]]; then
         --id $APP_ID --name $APP_NAME --icon icon.png \
         --java 11 $VM_OPTIONS --main $MAIN_CLASS \
         --dependency "app/core/target/Caffeinated.jar" \
-        --dependency "https://jitpack.io|com.github.saucer.saucer4j:webkitgtk:$SAUCER4J_VERSION:.jar"
+        --dependency "https://repo1.maven.org/maven2|me.friwi:jcef-natives-linux-amd64:$JCEF_NATIVES_VERSION:.jar"
+        #--dependency "https://jitpack.io|com.github.saucer.saucer4j:webkitgtk:$SAUCER4J_VERSION:.jar"
 
     echo "------------ Finished bundling for Linux ------------"
 fi
