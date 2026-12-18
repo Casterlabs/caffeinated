@@ -242,9 +242,9 @@ public class _JcefAppWindow extends AppWindow {
         this.frame.toFront();
 
         if (Platform.osDistribution == OSDistribution.LINUX) {
-            // JCEF only creates the native browser from the UI component's paint(),
-            // but on Linux that never gets called since the (heavyweight) browser
-            // canvas covers the whole frame. So we kick it off ourselves.
+            // Because we're using a heavyweight Frame, the browser component never receives
+            // a paint() call. On Linux, only the first paint() creates the browser, so we
+            // have to manually kick it off.
             Component uiComponent = this.browser.getUIComponent();
             EventQueue.invokeLater(() -> uiComponent.paint(this.frame.getGraphics()));
         }
@@ -264,7 +264,11 @@ public class _JcefAppWindow extends AppWindow {
             // Destroying the browser and creating a new one in the same frame makes
             // CEF's GPU process segfault every now and then (in ANGLE, whilst it
             // creates the surface for the new window), which eventually takes the
-            // whole app down with it. So we keep it around.
+            // whole app down with it. So we keep it around as a workaround.
+            //
+            // TODO Potentially fix this by inserting a delay to prevent back-to-back
+            // destruction and creation of the browser, or maybe keep the browser on all
+            // platforms and remove this Linux-specific workaround.
             if (this.traySupported) TrayHandler.updateShowCheckbox(false);
             return;
         }
@@ -301,7 +305,7 @@ public class _JcefAppWindow extends AppWindow {
         if (this.browser != null) {
             // CefBrowser#goBack() is silently ignored for the UI's client-side
             // (pushState) navigations, which left the signin screen spinning
-            // forever after a successful login. This is what the UI itself does.
+            // forever after a successful login.
             this.browser.executeJavaScript("history.back();", "inline", 0);
         }
     }

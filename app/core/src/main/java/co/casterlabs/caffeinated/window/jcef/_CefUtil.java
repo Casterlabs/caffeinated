@@ -38,10 +38,10 @@ class _CefUtil {
                 "--autoplay-policy=no-user-gesture-required",
                 "--js-flags=--expose-gc"
             );
+
             if (Platform.osDistribution == OSDistribution.LINUX) {
-                // AWT only speaks X11, so on a Wayland session it runs under XWayland.
-                // Chromium would otherwise pick the Wayland backend on its own and then
-                // fail to parent the browser to our (X11) frame, leaving it blank.
+                // AWT is X11, so we need to tell Chromium to use X11 as well. Otherwise it will
+                // try to use Wayland and fail to render anything.
                 builder.addJcefArgs("--ozone-platform=x11");
 
                 // Chromium would otherwise fetch its cookie encryption key from the
@@ -57,8 +57,8 @@ class _CefUtil {
                 // without a separator. On Linux the temp dir is $TMPDIR (or "/tmp") which
                 // normally has no trailing slash, so the file never gets written, the
                 // helpers never learn about app:// and the network service rejects every
-                // request for it (blank window). Making $TMPDIR end with a slash for us
-                // and our children works around it.
+                // request for it breaking the UI entirely.
+                // Making $TMPDIR end with a slash works around it.
                 String tmpDir = System.getenv("TMPDIR");
                 if (tmpDir == null || tmpDir.isEmpty()) {
                     tmpDir = "/tmp";
@@ -67,6 +67,7 @@ class _CefUtil {
                     LibC.INSTANCE.setenv("TMPDIR", tmpDir + "/", 1);
                 }
             }
+
             builder.setInstallDir(bundleDirectory);
             builder.setProgressHandler(new IProgressHandler() {
                 @Override

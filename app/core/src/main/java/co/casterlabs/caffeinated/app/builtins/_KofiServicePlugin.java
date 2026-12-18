@@ -171,8 +171,6 @@ class _KofiServicePlugin extends CaffeinatedPlugin implements KinokoV1Listener {
 
         @Override
         public void onNewInstance(@NonNull WidgetInstance instance) {
-            // The UI doesn't render anything until we've told it that it's ready,
-            // same handshake as the docks.
             instance.on("init", () -> {
                 try {
                     instance.emit(

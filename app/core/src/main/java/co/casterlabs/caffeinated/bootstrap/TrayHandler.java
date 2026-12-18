@@ -2,6 +2,7 @@ package co.casterlabs.caffeinated.bootstrap;
 
 import java.awt.AWTException;
 import java.awt.CheckboxMenuItem;
+import java.awt.Component;
 import java.awt.Frame;
 import java.awt.Image;
 import java.awt.MenuItem;
@@ -32,6 +33,8 @@ import co.casterlabs.commons.platform.OSDistribution;
 import co.casterlabs.commons.platform.Platform;
 import lombok.NonNull;
 import lombok.SneakyThrows;
+import xyz.e3ndr.fastloggingframework.logging.FastLogger;
+import xyz.e3ndr.fastloggingframework.logging.LogLevel;
 
 public class TrayHandler {
     private static CheckboxMenuItem showCheckbox;
@@ -125,8 +128,6 @@ public class TrayHandler {
 
             @Override
             public void mouseReleased(MouseEvent e) {
-                // Can't use isPopupTrigger() here, on Linux that is the press and not
-                // the release, so opening the menu would also show the window.
                 if (e.getButton() == MouseEvent.BUTTON1) {
                     if (!AppWindow.INSTANCE.isVisible()) {
                         AppUI.navigate("/");
@@ -157,9 +158,9 @@ public class TrayHandler {
     /**
      * Desktops without a native XEmbed tray (e.g. KDE Plasma) proxy our icon and
      * replay clicks as synthetic events to the icon's top-level window. AWT only
-     * selects button events on the canvas inside of it, so the X server just
-     * drops them and the icon is dead. So we select them on that window as well,
-     * AWT already knows what to do with them once they arrive.
+     * selects button events on the canvas inside of it, so the X server just drops
+     * them and the icon is dead. So we select them on that window as well, AWT
+     * already knows what to do with them once they arrive.
      */
     private static void selectButtonEventsOnEmbeddedFrame() {
         try {
@@ -174,7 +175,7 @@ public class TrayHandler {
             // The window itself doesn't select button events, so the X server would
             // just drop them. Mask is StructureNotify (already selected) + ButtonPress +
             // ButtonRelease.
-            Field framePeerField = java.awt.Component.class.getDeclaredField("peer");
+            Field framePeerField = Component.class.getDeclaredField("peer");
             framePeerField.setAccessible(true);
             Object framePeer = framePeerField.get(frame);
             long window = (long) framePeer.getClass().getMethod("getWindow").invoke(framePeer);
@@ -190,7 +191,9 @@ public class TrayHandler {
             } finally {
                 sunToolkit.getMethod("awtUnlock").invoke(null);
             }
-        } catch (Throwable t) { t.printStackTrace(); } // Not fatal.
+        } catch (Throwable t) {
+            FastLogger.logStatic(LogLevel.WARNING, "Failed to select button events on embedded tray frame.\n%s", t);
+        }
     }
 
     public static void updateShowCheckbox(boolean newState) {
