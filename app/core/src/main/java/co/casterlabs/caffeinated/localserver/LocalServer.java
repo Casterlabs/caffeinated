@@ -12,6 +12,7 @@ import co.casterlabs.caffeinated.localserver.handlers.RouteMiscApi;
 import co.casterlabs.caffeinated.localserver.handlers.RoutePluginApi;
 import co.casterlabs.caffeinated.localserver.handlers.RouteWidgetApi;
 import co.casterlabs.caffeinated.localserver.websocket.RealtimeConnection;
+import co.casterlabs.caffeinated.util.network.InterfaceUtil;
 import co.casterlabs.commons.async.AsyncTask;
 import co.casterlabs.commons.functional.tuples.Pair;
 import co.casterlabs.rhs.HttpMethod;
@@ -29,6 +30,7 @@ public class LocalServer implements Closeable {
     public static final String ALLOWED_METHODS;
 
     private static final long PING_INTERVAL = TimeUnit.SECONDS.toMillis(15);
+    private HttpServerBuilder builder;
     private HttpServer server;
 
     public static final ModifiableArray<Websocket> websockets = new ModifiableArray<>((c) -> new Websocket[c]);
@@ -50,15 +52,22 @@ public class LocalServer implements Closeable {
         framework.register(new RoutePluginApi());
         framework.register(new RouteWidgetApi());
 
-        this.server = new HttpServerBuilder()
+        this.builder = new HttpServerBuilder()
             .withPort(port)
             .withBehindProxy(false)
             .withKeepAliveSeconds(-1)
             .withMinSoTimeoutSeconds(120)
             .withServerHeader("Casterlabs-Caffeinated/1")
             .with(new HttpProtocol(), framework.httpHandler)
-            .with(new WebsocketProtocol(), framework.websocketHandler)
-            .build();
+            .with(new WebsocketProtocol(), framework.websocketHandler);
+
+        if (!InterfaceUtil.isIPv6Supported()) {
+            // The IPv6 wildcard (::) is default. Normally, this covers IPv4, but on systems
+            // without an IPv6 stack it will fail to bind. Use the IPv4 wildcard instead.
+            this.builder = this.builder.withHostname("0.0.0.0");
+        }
+
+        this.server = this.builder.build();
 
         this.server.logger()
             .setCurrentLevel(LogLevel.SEVERE);

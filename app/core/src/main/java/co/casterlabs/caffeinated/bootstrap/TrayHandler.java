@@ -2,6 +2,8 @@ package co.casterlabs.caffeinated.bootstrap;
 
 import java.awt.AWTException;
 import java.awt.CheckboxMenuItem;
+import java.awt.Component;
+import java.awt.Frame;
 import java.awt.Image;
 import java.awt.MenuItem;
 import java.awt.PopupMenu;
@@ -13,6 +15,8 @@ import java.awt.event.ItemEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.io.File;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.net.URL;
 import java.util.Collections;
 
@@ -29,6 +33,8 @@ import co.casterlabs.commons.platform.OSDistribution;
 import co.casterlabs.commons.platform.Platform;
 import lombok.NonNull;
 import lombok.SneakyThrows;
+import xyz.e3ndr.fastloggingframework.logging.FastLogger;
+import xyz.e3ndr.fastloggingframework.logging.LogLevel;
 
 public class TrayHandler {
     private static CheckboxMenuItem showCheckbox;
@@ -47,7 +53,7 @@ public class TrayHandler {
             return false;
         }
 
-        if ((Platform.osDistribution != OSDistribution.WINDOWS_NT) || !SystemTray.isSupported()) {
+        if ((Platform.osDistribution == OSDistribution.MACOS) || !SystemTray.isSupported()) {
             // Note that calling SystemTray will cause an AWT thread lock on macOS. So we
             // always need to be diligent and check for platform for compat.
             return false;
@@ -77,7 +83,11 @@ public class TrayHandler {
         showCheckbox.addItemListener((ItemEvent e) -> {
             if (AppWindow.INSTANCE.isVisible()) {
                 AppWindow.INSTANCE.hide();
-                AppUI.navigate("/blank");
+                if (Platform.osDistribution != OSDistribution.LINUX) {
+                    // The browser is kept alive on Linux (see _JcefAppWindow#hide), and
+                    // that page doesn't exist, which would break the UI for the next show.
+                    AppUI.navigate("/blank");
+                }
                 updateShowCheckbox(false);
             } else {
                 AppUI.navigate("/");
@@ -118,7 +128,7 @@ public class TrayHandler {
 
             @Override
             public void mouseReleased(MouseEvent e) {
-                if (!e.isPopupTrigger()) {
+                if (e.getButton() == MouseEvent.BUTTON1) {
                     if (!AppWindow.INSTANCE.isVisible()) {
                         AppUI.navigate("/");
                         AppWindow.INSTANCE.show();
@@ -138,7 +148,52 @@ public class TrayHandler {
             tray.add(icon);
         } catch (AWTException e) {}
 
+        if (Platform.osDistribution == OSDistribution.LINUX) {
+            selectButtonEventsOnEmbeddedFrame();
+        }
+
         return true;
+    }
+
+    /**
+     * Desktops without a native XEmbed tray (e.g. KDE Plasma) proxy our icon and
+     * replay clicks as synthetic events to the icon's top-level window. AWT only
+     * selects button events on the canvas inside of it, so the X server just drops
+     * them and the icon is dead. So we select them on that window as well, AWT
+     * already knows what to do with them once they arrive.
+     */
+    private static void selectButtonEventsOnEmbeddedFrame() {
+        try {
+            Field peerField = TrayIcon.class.getDeclaredField("peer");
+            peerField.setAccessible(true);
+            Object peer = peerField.get(icon);
+
+            Field frameField = peer.getClass().getDeclaredField("eframe");
+            frameField.setAccessible(true);
+            Frame frame = (Frame) frameField.get(peer);
+
+            // The window itself doesn't select button events, so the X server would
+            // just drop them. Mask is StructureNotify (already selected) + ButtonPress +
+            // ButtonRelease.
+            Field framePeerField = Component.class.getDeclaredField("peer");
+            framePeerField.setAccessible(true);
+            Object framePeer = framePeerField.get(frame);
+            long window = (long) framePeer.getClass().getMethod("getWindow").invoke(framePeer);
+            long display = (long) Class.forName("sun.awt.X11.XToolkit").getMethod("getDisplay").invoke(null);
+
+            Method selectInput = Class.forName("sun.awt.X11.XlibWrapper").getDeclaredMethod("XSelectInput", long.class, long.class, long.class);
+            selectInput.setAccessible(true);
+
+            Class<?> sunToolkit = Class.forName("sun.awt.SunToolkit");
+            sunToolkit.getMethod("awtLock").invoke(null);
+            try {
+                selectInput.invoke(null, display, window, (1L << 17) | (1L << 2) | (1L << 3));
+            } finally {
+                sunToolkit.getMethod("awtUnlock").invoke(null);
+            }
+        } catch (Throwable t) {
+            FastLogger.logStatic(LogLevel.WARNING, "Failed to select button events on embedded tray frame.\n%s", t);
+        }
     }
 
     public static void updateShowCheckbox(boolean newState) {

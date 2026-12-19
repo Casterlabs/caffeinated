@@ -10,8 +10,13 @@ import org.cef.CefSettings;
 import org.cef.CefSettings.LogSeverity;
 import org.cef.callback.CefSchemeRegistrar;
 
+import com.sun.jna.Library;
+import com.sun.jna.Native;
+
 import app.saucer.ntv.util.SaucerResourceUtil;
 import co.casterlabs.commons.io.streams.StreamUtil;
+import co.casterlabs.commons.platform.OSDistribution;
+import co.casterlabs.commons.platform.Platform;
 import lombok.SneakyThrows;
 import me.friwi.jcefmaven.CefAppBuilder;
 import me.friwi.jcefmaven.EnumProgress;
@@ -33,6 +38,36 @@ class _CefUtil {
                 "--autoplay-policy=no-user-gesture-required",
                 "--js-flags=--expose-gc"
             );
+
+            if (Platform.osDistribution == OSDistribution.LINUX) {
+                // AWT is X11, so we need to tell Chromium to use X11 as well. Otherwise it will
+                // try to use Wayland and fail to render anything.
+                builder.addJcefArgs("--ozone-platform=x11");
+
+                // Chromium would otherwise fetch its cookie encryption key from the
+                // desktop keyring on every start. That's the same "Chromium Safe
+                // Storage" entry the user's actual browser uses, and it means a
+                // KWallet/GNOME Keyring unlock or setup prompt on systems where the
+                // keyring isn't already open. We don't keep anything in there worth
+                // the trouble.
+                builder.addJcefArgs("--password-store=basic");
+
+                // JCEF tells its helper processes about our custom scheme through a temp
+                // file, but it builds that path as <temp dir> + "jcef-p<pid>_scheme.tmp"
+                // without a separator. On Linux the temp dir is $TMPDIR (or "/tmp") which
+                // normally has no trailing slash, so the file never gets written, the
+                // helpers never learn about app:// and the network service rejects every
+                // request for it breaking the UI entirely.
+                // Making $TMPDIR end with a slash works around it.
+                String tmpDir = System.getenv("TMPDIR");
+                if (tmpDir == null || tmpDir.isEmpty()) {
+                    tmpDir = "/tmp";
+                }
+                if (!tmpDir.endsWith("/")) {
+                    LibC.INSTANCE.setenv("TMPDIR", tmpDir + "/", 1);
+                }
+            }
+
             builder.setInstallDir(bundleDirectory);
             builder.setProgressHandler(new IProgressHandler() {
                 @Override
@@ -74,6 +109,13 @@ class _CefUtil {
         } catch (Throwable t) {
             throw new RuntimeException("Failed to initialize JCEF.", t);
         }
+    }
+
+    private static interface LibC extends Library {
+        static final LibC INSTANCE = Native.load("c", LibC.class);
+
+        int setenv(String name, String value, int overwrite);
+
     }
 
     @SneakyThrows

@@ -193,11 +193,16 @@ public class AppAuth {
                             .put("tokenId", $tokenId_ptr)
                     );
 
+                    final boolean wasSignedIn = isSignedIn();
+
                     if (isKoi) {
                         startAuthInstance($tokenId_ptr);
                     }
 
-                    if (shouldNavigateBackwards) {
+                    if (isKoi && !wasSignedIn) {
+                        // First account, nothing else will move us off of the signin screen.
+                        AppUI.navigate("/dashboard");
+                    } else if (shouldNavigateBackwards) {
                         // Navigate backwards for the signin screen.
                         AppUI.goBack();
                     }
@@ -245,9 +250,14 @@ public class AppAuth {
             .get()
             .addToken("koi", tokenId, koiToken);
 
+        final boolean wasSignedIn = isSignedIn();
+
         startAuthInstance(tokenId);
 
-        if (shouldNavigateBackwards) {
+        if (!wasSignedIn) {
+            // First account, nothing else will move us off of the signin screen.
+            AppUI.navigate("/dashboard");
+        } else if (shouldNavigateBackwards) {
             // Navigate backwards for the signin screen.
             AppUI.goBack();
         }

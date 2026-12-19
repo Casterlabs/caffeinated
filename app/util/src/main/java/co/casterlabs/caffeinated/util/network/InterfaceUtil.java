@@ -1,9 +1,28 @@
 package co.casterlabs.caffeinated.util.network;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.util.HashSet;
 import java.util.Set;
 
 public class InterfaceUtil {
+
+    public static boolean isIPv6Supported() {
+        if (Boolean.getBoolean("java.net.preferIPv4Stack")) {
+            return false; // User asked us not to.
+        }
+
+        try (ServerSocket socket = new ServerSocket()) {
+            socket.bind(new InetSocketAddress(InetAddress.getByAddress(new byte[16]), 0));
+            return true;
+        } catch (IOException e) {
+            // Throws "Protocol family unavailable" when there's no IPv6 stack.
+            // (e.g. Linux booted with ipv6.disable=1)
+            return false;
+        }
+    }
 
     public static Set<String> getLocalIpAddresses() {
         Set<String> result = new HashSet<>();

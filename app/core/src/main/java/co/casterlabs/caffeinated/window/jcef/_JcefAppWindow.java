@@ -1,8 +1,10 @@
 package co.casterlabs.caffeinated.window.jcef;
 
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Desktop;
 import java.awt.Dimension;
+import java.awt.EventQueue;
 import java.awt.Frame;
 import java.awt.Image;
 import java.awt.event.ComponentAdapter;
@@ -41,6 +43,7 @@ import co.casterlabs.caffeinated.bootstrap.TrayHandler;
 import co.casterlabs.caffeinated.window.AppSounds;
 import co.casterlabs.caffeinated.window.AppWindow;
 import co.casterlabs.caffeinated.window.WindowState;
+import co.casterlabs.commons.platform.OSDistribution;
 import co.casterlabs.commons.platform.Platform;
 import co.casterlabs.rakurai.json.element.JsonArray;
 import lombok.SneakyThrows;
@@ -238,6 +241,14 @@ public class _JcefAppWindow extends AppWindow {
         this.frame.setVisible(true);
         this.frame.toFront();
 
+        if (Platform.osDistribution == OSDistribution.LINUX) {
+            // Because we're using a heavyweight Frame, the browser component never receives
+            // a paint() call. On Linux, only the first paint() creates the browser, so we
+            // have to manually kick it off.
+            Component uiComponent = this.browser.getUIComponent();
+            EventQueue.invokeLater(() -> uiComponent.paint(this.frame.getGraphics()));
+        }
+
         if (this.traySupported) TrayHandler.updateShowCheckbox(true);
     }
 
@@ -248,6 +259,20 @@ public class _JcefAppWindow extends AppWindow {
         }
 
         this.frame.setVisible(false);
+
+        if (Platform.osDistribution == OSDistribution.LINUX) {
+            // Destroying the browser and creating a new one in the same frame makes
+            // CEF's GPU process segfault every now and then (in ANGLE, whilst it
+            // creates the surface for the new window), which eventually takes the
+            // whole app down with it. So we keep it around as a workaround.
+            //
+            // TODO Potentially fix this by inserting a delay to prevent back-to-back
+            // destruction and creation of the browser, or maybe keep the browser on all
+            // platforms and remove this Linux-specific workaround.
+            if (this.traySupported) TrayHandler.updateShowCheckbox(false);
+            return;
+        }
+
         this.frame.removeAll();
 
         this.browser.close(true);
@@ -278,7 +303,10 @@ public class _JcefAppWindow extends AppWindow {
     @Override
     public synchronized void back() {
         if (this.browser != null) {
-            this.browser.goBack();
+            // CefBrowser#goBack() is silently ignored for the UI's client-side
+            // (pushState) navigations, which left the signin screen spinning
+            // forever after a successful login.
+            this.browser.executeJavaScript("history.back();", "inline", 0);
         }
     }
 
