@@ -64,7 +64,7 @@ public class LocalServer implements Closeable {
         if (!InterfaceUtil.isIPv6Supported()) {
             // The IPv6 wildcard (::) is default. Normally, this covers IPv4, but on systems
             // without an IPv6 stack it will fail to bind. Use the IPv4 wildcard instead.
-            this.builder.withHostname("0.0.0.0");
+            this.builder = this.builder.withHostname("0.0.0.0");
         }
 
         this.server = this.builder.build();
